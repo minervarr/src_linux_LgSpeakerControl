@@ -17,19 +17,21 @@ The GTK frontend deliberately preselects instead of auto-connecting: the app
 opens a link only when the user presses Connect. Pairing is left to BlueZ
 (bluetoothctl/Blueman); this module never pairs or trusts a device.
 
-Stdlib only. All subprocess output is parsed in pure functions so tests use
+Only the standard library plus the core C ABI. All subprocess output is parsed in pure functions so tests use
 synthetic `bluetoothctl` text and never need a Bluetooth adapter.
 """
 
 from __future__ import annotations
 
+import ctypes
 import re
 import shutil
 import subprocess
 from dataclasses import dataclass, replace
 
+from . import ffi
+
 SPP_UUID = "00001101"
-TARGET_PREFIXES = ("LG ", "LG-", "A501", "xboom")
 MAC_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 CONTROLLER_RE = re.compile(r"Controller\s+([0-9A-F:]{17})", re.I)
 
@@ -60,18 +62,27 @@ class Device:
     def label(self) -> str:
         return self.alias or self.name or "(no name)"
 
+    def _record(self) -> ffi.DeviceRecord:
+        record = ffi.DeviceRecord()
+        record.name = self.name.encode("utf-8")[:95]
+        record.alias = self.alias.encode("utf-8")[:95]
+        record.icon = self.icon.encode("utf-8")[:31]
+        record.paired = int(self.paired)
+        record.trusted = int(self.trusted)
+        record.connected = int(self.connected)
+        record.has_spp = int(self.has_spp)
+        return record
+
     @property
     def is_target(self) -> bool:
-        """Original app's discovery filter, applied case-insensitively."""
-        text = self.label.lower()
-        return any(text.startswith(prefix.lower())
-                   for prefix in TARGET_PREFIXES)
+        """Original app's discovery filter (rule lives in the core)."""
+        return bool(ffi.get_lib().xb_device_is_target(
+            ctypes.byref(self._record())))
 
     @property
     def is_lg(self) -> bool:
-        text = f"{self.name} {self.alias}".lower()
-        return (self.is_target or "xboom" in text or "lg-" in text
-                or text.startswith("lg "))
+        return bool(ffi.get_lib().xb_device_is_lg(
+            ctypes.byref(self._record())))
 
     @property
     def tags(self) -> list[str]:
@@ -242,35 +253,12 @@ def discover(scan_first: bool = False, seconds: int = 8,
 # ------------------------------------------------------------------ ranking
 
 def tier(device: Device) -> int:
-    """Lower is better; mirrors the prototype's ranking."""
-    if device.connected and device.has_spp and device.is_target:
-        return 0
-    if device.connected and device.has_spp:
-        return 1
-    if device.paired and device.has_spp and device.is_target:
-        return 2
-    if device.paired and device.has_spp:
-        return 3
-    if device.connected and device.icon == "audio-card":
-        return 4
-    if device.paired and device.icon == "audio-card":
-        return 5
-    if device.paired:
-        return 6
-    if device.is_target:
-        return 7
-    return 8
+    """Lower is better; the rule lives in the core (xboom/devices.hpp)."""
+    return int(ffi.get_lib().xb_device_tier(ctypes.byref(device._record())))
 
 
 def score(device: Device) -> int:
-    points = 0
-    points += 100 if device.connected else 0
-    points += 40 if device.has_spp else 0
-    points += 30 if device.is_target else 0
-    points += 10 if device.paired else 0
-    points += 5 if device.trusted else 0
-    points += 5 if device.icon == "audio-card" else 0
-    return points
+    return int(ffi.get_lib().xb_device_score(ctypes.byref(device._record())))
 
 
 def rank(devices: list[Device]) -> list[Device]:

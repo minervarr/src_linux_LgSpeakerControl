@@ -182,6 +182,53 @@ class Classification(ctypes.Structure):
     ]
 
 
+XB_MAX_ACTIONS = 4
+XB_MAX_SETTING_OPTIONS = 4
+
+
+class Action(ctypes.Structure):
+    _fields_ = [
+        ("cmd", c_uint8),
+        ("fixed_major", c_int32),
+        ("payload_len", c_uint32),
+        ("payload", c_uint8 * XB_MAX_PAYLOAD),
+        ("label", ctypes.c_char * XB_MAX_LABEL),
+    ]
+
+
+class SettingOption(ctypes.Structure):
+    _fields_ = [
+        ("value", c_int32),
+        ("label", ctypes.c_char * 32),
+    ]
+
+
+class SettingDef(ctypes.Structure):
+    _fields_ = [
+        ("cmd", c_uint8),
+        ("kind", c_int32),
+        ("minimum", c_int32),
+        ("maximum", c_int32),
+        ("option_count", c_uint32),
+        ("name", ctypes.c_char * 48),
+        ("group", ctypes.c_char * 32),
+        ("description", ctypes.c_char * 96),
+        ("options", SettingOption * XB_MAX_SETTING_OPTIONS),
+    ]
+
+
+class DeviceRecord(ctypes.Structure):
+    _fields_ = [
+        ("name", ctypes.c_char * 96),
+        ("alias", ctypes.c_char * 96),
+        ("icon", ctypes.c_char * 32),
+        ("paired", c_int32),
+        ("trusted", c_int32),
+        ("connected", c_int32),
+        ("has_spp", c_int32),
+    ]
+
+
 def _library_candidates():
     override = os.environ.get(profile.ENV_LIBRARY)
     if override:
@@ -240,6 +287,31 @@ def _configure(lib: ctypes.CDLL) -> None:
     lib.xb_risk.argtypes = [c_uint8, ctypes.POINTER(c_uint8), c_size_t,
                             ctypes.c_char_p, c_size_t]
     lib.xb_risk.restype = c_int32
+
+    lib.xb_sizeof_action.restype = c_size_t
+    lib.xb_sizeof_setting_def.restype = c_size_t
+    _out = [ctypes.POINTER(Action), c_size_t, ctypes.POINTER(c_size_t),
+            ctypes.POINTER(Error)]
+    for name, leading in (
+            ("xb_cmd_lighting_theme", 2), ("xb_cmd_lighting_refresh", 0),
+            ("xb_cmd_party_beat", 1), ("xb_cmd_jellybean", 3),
+            ("xb_cmd_eq_preset", 1), ("xb_cmd_eq_status", 0),
+            ("xb_cmd_eq_reset", 0), ("xb_cmd_sleep_timer", 1),
+            ("xb_cmd_settings_toggle", 2), ("xb_cmd_settings_enum", 2),
+            ("xb_cmd_settings_number", 2)):
+        function = getattr(lib, name)
+        function.argtypes = [c_int32] * leading + _out
+        function.restype = c_int32
+    lib.xb_setting_count.restype = c_size_t
+    lib.xb_setting_get.argtypes = [c_size_t, ctypes.POINTER(SettingDef)]
+    lib.xb_setting_get.restype = c_int32
+
+    lib.xb_sizeof_device.restype = c_size_t
+    for name in ("xb_device_is_target", "xb_device_is_lg", "xb_device_tier",
+                 "xb_device_score"):
+        function = getattr(lib, name)
+        function.argtypes = [ctypes.POINTER(DeviceRecord)]
+        function.restype = c_int32
 
     for name in ("xb_lighting_theme_name", "xb_lighting_mood_name",
                  "xb_jellybean_color_name", "xb_mystyle_color_name"):
