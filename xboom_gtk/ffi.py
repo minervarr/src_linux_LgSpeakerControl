@@ -1,4 +1,4 @@
-"""ctypes mirror of native/xboom_ffi.h.
+"""ctypes mirror of core/include/xboom/c_api.h (+ native/xboom_linux.h).
 
 Keep the field order and types identical to the C header. tests/test_ffi.py
 compares every structure size with xb_sizeof_*() and exercises a frame
@@ -252,11 +252,11 @@ def _configure(lib: ctypes.CDLL) -> None:
     lib.xb_client_free.argtypes = [ctypes.c_void_p]
     lib.xb_client_free.restype = None
 
-    lib.xb_client_connect.argtypes = [
+    lib.xb_client_connect_rfcomm.argtypes = [
         ctypes.c_void_p, ctypes.c_char_p, c_int32, c_int32, c_int32, c_int32,
         c_uint8, c_uint8, c_int32, c_int32, ctypes.POINTER(Error)
     ]
-    lib.xb_client_connect.restype = c_int32
+    lib.xb_client_connect_rfcomm.restype = c_int32
     lib.xb_client_disconnect.argtypes = [ctypes.c_void_p]
     lib.xb_client_disconnect.restype = None
     lib.xb_client_connected.argtypes = [ctypes.c_void_p]

@@ -96,7 +96,7 @@ class Client:
             raise ClientError(ffi.XB_ERR_INVALID_ARGUMENT, "client is closed")
 
         error = ffi.Error()
-        result = self._lib.xb_client_connect(
+        result = self._lib.xb_client_connect_rfcomm(
             self._ptr,
             address.encode("utf-8"),
             int(channel),

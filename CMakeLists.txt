@@ -9,9 +9,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(XBOOM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(XBOOM_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(XBOOM_PLATFORM_LINUX ON CACHE BOOL "" FORCE)
 set(XBOOM_SANITIZE OFF CACHE BOOL "" FORCE)
 
 # Release hardening. The point of the release profile is a shipped binary, not
@@ -32,12 +29,34 @@ endif()
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/core
                  ${CMAKE_CURRENT_BINARY_DIR}/core)
 
-if(NOT TARGET xboom_platform_linux)
+# --- Linux platform layer: BlueZ RFCOMM transport ---------------------------
+# rfcomm.h is not self-contained: it expects bluetooth.h and the fixed-width
+# integer types to be visible first. Check the combination the source uses.
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles("
+  #include <cstdint>
+  #include <bluetooth/bluetooth.h>
+  #include <bluetooth/rfcomm.h>
+  int main() { return 0; }
+" XBOOM_HAVE_BLUEZ_RFCOMM)
+if(NOT XBOOM_HAVE_BLUEZ_RFCOMM)
   message(FATAL_ERROR
     "BlueZ headers (bluetooth/rfcomm.h) are required for the GTK client")
 endif()
 
-add_library(xboom_ffi SHARED native/xboom_ffi.cpp)
+add_library(xboom_platform_linux STATIC rfcomm/src/rfcomm.cpp)
+add_library(xboom::platform_linux ALIAS xboom_platform_linux)
+set_target_properties(xboom_platform_linux PROPERTIES
+  POSITION_INDEPENDENT_CODE ON)
+target_include_directories(xboom_platform_linux PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/rfcomm/include)
+target_link_libraries(xboom_platform_linux PUBLIC xboom::core)
+target_compile_options(xboom_platform_linux PRIVATE
+  -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor)
+
+# --- C ABI shared library for the Python front end --------------------------
+# The portable half (core objects xboom::c) plus the Linux connect shim.
+add_library(xboom_ffi SHARED native/xboom_linux.cpp $<TARGET_OBJECTS:xboom_c>)
 target_include_directories(xboom_ffi PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/native)
 target_link_libraries(xboom_ffi PRIVATE
   xboom::core
