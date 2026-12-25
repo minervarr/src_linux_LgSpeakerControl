@@ -22,14 +22,21 @@ if(XBOOM_RELEASE_HARDENING AND CMAKE_BUILD_TYPE STREQUAL "Release")
   add_link_options(-Wl,-z,relro -Wl,-z,now)
 endif()
 
-# The core is the submodule `core` (src-lg-speaker-control).
-if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/core/CMakeLists.txt")
-  message(FATAL_ERROR
-    "src-linux-lg-speaker-control: the submodule core is not checked out.\n"
-    "Run: git submodule update --init")
+# The core is the submodule `core` (src-lg-speaker-control). A consumer that already provides
+# the core (target xboom_core, e.g. an application with its own checkout) skips it.
+if(NOT TARGET xboom_core)
+  if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/core/CMakeLists.txt")
+    message(FATAL_ERROR
+      "src-linux-lg-speaker-control: the submodule core is not checked out.\n"
+      "Run: git submodule update --init")
+  endif()
+  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/core
+                   ${CMAKE_CURRENT_BINARY_DIR}/core)
 endif()
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/core
-                 ${CMAKE_CURRENT_BINARY_DIR}/core)
+
+# The C ABI shared library is for front ends that bind it (ctypes, ...). Embedding applications
+# only need the RFCOMM transport and turn it off.
+option(XBOOM_BUILD_FFI "Build libxboom_ffi.so (C ABI for front ends)" ON)
 
 # --- Linux platform layer: BlueZ RFCOMM transport ---------------------------
 # rfcomm.h is not self-contained: it expects bluetooth.h and the fixed-width
@@ -42,8 +49,13 @@ check_cxx_source_compiles("
   int main() { return 0; }
 " XBOOM_HAVE_BLUEZ_RFCOMM)
 if(NOT XBOOM_HAVE_BLUEZ_RFCOMM)
-  message(FATAL_ERROR
-    "BlueZ headers (bluetooth/rfcomm.h) are required for the Linux platform")
+  if(XBOOM_BUILD_FFI)
+    message(FATAL_ERROR
+      "BlueZ headers (bluetooth/rfcomm.h) are required for the Linux platform")
+  endif()
+  message(WARNING
+    "BlueZ headers (bluetooth/rfcomm.h) not found; xboom_platform_linux will not be built")
+  return()
 endif()
 
 add_library(xboom_platform_linux STATIC rfcomm/src/rfcomm.cpp)
@@ -56,6 +68,7 @@ target_link_libraries(xboom_platform_linux PUBLIC xboom::core)
 target_compile_options(xboom_platform_linux PRIVATE
   -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor)
 
+if(XBOOM_BUILD_FFI)
 # --- C ABI shared library for front ends (ctypes, C, ...) --------------------------
 # The portable half (core objects xboom::c) plus the Linux connect shim.
 add_library(xboom_ffi SHARED native/xboom_linux.cpp $<TARGET_OBJECTS:xboom_c>)
@@ -78,6 +91,7 @@ set_target_properties(xboom_ffi PROPERTIES
 target_link_options(xboom_ffi PRIVATE
   "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/native/xboom_ffi.map"
 )
+endif()
 
 # Cross-module optimisation for a shipped build. The core is static, so every
 # object that enters the facade has to be compiled for LTO to gain anything.
@@ -85,8 +99,10 @@ include(CheckIPOSupported)
 check_ipo_supported(RESULT XBOOM_IPO_SUPPORTED OUTPUT XBOOM_IPO_ERROR)
 if(CMAKE_BUILD_TYPE STREQUAL "Release" AND XBOOM_IPO_SUPPORTED)
   foreach(target xboom_core xboom_platform_linux xboom_ffi)
+    if(TARGET ${target})
     set_property(TARGET ${target}
       PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+    endif()
   endforeach()
 elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
   message(STATUS "LTO unavailable, building without it: ${XBOOM_IPO_ERROR}")
