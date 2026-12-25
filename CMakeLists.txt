@@ -1,8 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(xboom_gtk VERSION 0.1.0 LANGUAGES CXX)
+project(xboom_linux VERSION 0.1.0 LANGUAGES CXX)
 
-# The GTK application is a separate deliverable. It consumes the xboom core (submodule core) without adding Python, GTK or CLI concerns to that tree.
+# Linux platform of lg-speaker-control: the BlueZ RFCOMM transport and the C ABI
+# shared library (libxboom_ffi.so) over the portable core (submodule core).
+# Front ends (GTK, CLI, ...) are examples in test-lg-speaker-control.
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -41,7 +43,7 @@ check_cxx_source_compiles("
 " XBOOM_HAVE_BLUEZ_RFCOMM)
 if(NOT XBOOM_HAVE_BLUEZ_RFCOMM)
   message(FATAL_ERROR
-    "BlueZ headers (bluetooth/rfcomm.h) are required for the GTK client")
+    "BlueZ headers (bluetooth/rfcomm.h) are required for the Linux platform")
 endif()
 
 add_library(xboom_platform_linux STATIC rfcomm/src/rfcomm.cpp)
@@ -54,7 +56,7 @@ target_link_libraries(xboom_platform_linux PUBLIC xboom::core)
 target_compile_options(xboom_platform_linux PRIVATE
   -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor)
 
-# --- C ABI shared library for the Python front end --------------------------
+# --- C ABI shared library for front ends (ctypes, C, ...) --------------------------
 # The portable half (core objects xboom::c) plus the Linux connect shim.
 add_library(xboom_ffi SHARED native/xboom_linux.cpp $<TARGET_OBJECTS:xboom_c>)
 target_include_directories(xboom_ffi PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/native)
