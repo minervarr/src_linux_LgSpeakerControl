@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.20)
 project(xboom_linux VERSION 0.1.0 LANGUAGES CXX)
 
 # Linux platform of lg-speaker-control: the BlueZ RFCOMM transport and the C ABI
-# shared library (libxboom_ffi.so) over the portable core (submodule core).
+# shared library (libxboom_ffi.so) over the portable core (submodule src_LgSpeakerControl).
 # Front ends (GTK, CLI, ...) are examples in test_LgSpeakerControl.
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,16 +22,16 @@ if(XBOOM_RELEASE_HARDENING AND CMAKE_BUILD_TYPE STREQUAL "Release")
   add_link_options(-Wl,-z,relro -Wl,-z,now)
 endif()
 
-# The core is the submodule `core` (src_LgSpeakerControl). A consumer that already provides
+# The core is the submodule src_LgSpeakerControl. A consumer that already provides
 # the core (target xboom_core, e.g. an application with its own checkout) skips it.
 if(NOT TARGET xboom_core)
-  if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/core/CMakeLists.txt")
+  if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src_LgSpeakerControl/CMakeLists.txt")
     message(FATAL_ERROR
-      "src_linux_LgSpeakerControl: the submodule core is not checked out.\n"
+      "src_linux_LgSpeakerControl: the submodule src_LgSpeakerControl is not checked out.\n"
       "Run: git submodule update --init")
   endif()
-  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/core
-                   ${CMAKE_CURRENT_BINARY_DIR}/core)
+  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/src_LgSpeakerControl
+                   ${CMAKE_CURRENT_BINARY_DIR}/src_LgSpeakerControl)
 endif()
 
 # The C ABI shared library is for front ends that bind it (ctypes, ...). Embedding applications
